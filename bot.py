@@ -77,12 +77,22 @@ FORMAT_KEYWORDS = {
 }
 
 
-def detect_output_format(text: str) -> str:
+def detect_output_format(text: str) -> str | None:
     t = text.lower()
     for fmt, keywords in FORMAT_KEYWORDS.items():
         if any(k in t for k in keywords):
             return fmt
-    return "html"
+    return None
+
+
+def _status_message(question: str, fmt: str | None, has_file: bool) -> str:
+    if fmt == "pptx":
+        return "Got it. Building your presentation..."
+    if fmt == "xlsx":
+        return "Got it. Preparing your Excel workbook..."
+    if has_file:
+        return "📊 Analysing your data..."
+    return "On it..."
 
 
 # ── Retry helper ──────────────────────────────────────────────────────────────
@@ -152,12 +162,12 @@ def on_mention(event, say, ack):
         say(text="Please include a question or attach a CSV file.", thread_ts=thread_ts)
         return
 
-    fmt = detect_output_format(question)
     slack_file = (event.get("files") or [None])[0]
+    fmt = detect_output_format(question)
+    if fmt is None and slack_file:
+        fmt = "html"  # default output format when a file is attached
 
-    # Post the initial status message and keep its ts for live updates.
-    fmt_label = {"html": "HTML report", "pptx": "PowerPoint deck", "xlsx": "Excel workbook"}[fmt]
-    progress_resp = say(text=f"On it. Preparing {fmt_label}...", thread_ts=thread_ts)
+    progress_resp = say(text=_status_message(question, fmt, slack_file is not None), thread_ts=thread_ts)
     progress_ts = progress_resp.get("ts")
 
     threading.Thread(
@@ -171,7 +181,7 @@ def start_analysis(
     thread_ts: str,
     question: str,
     slack_file: dict | None,
-    fmt: str,
+    fmt: str | None,
     progress_ts: str | None,
 ) -> None:
     csv_preview = ""
@@ -198,7 +208,7 @@ def start_analysis(
             resources.append({"type": "file", "file_id": uploaded.id, "mount_path": mount})
             question += f"\n\nThe data is mounted at {mount}."
 
-        full_question = f"{question}\n\n{FORMAT_PROMPTS[fmt]}"
+        full_question = f"{question}\n\n{FORMAT_PROMPTS[fmt]}" if fmt else question
 
         session = with_retry(
             lambda: client.beta.sessions.create(
