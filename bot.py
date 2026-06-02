@@ -14,11 +14,9 @@ import time
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-from getpass import getpass
-
 import requests
 from anthropic import Anthropic
-from dotenv import load_dotenv, set_key
+from dotenv import load_dotenv
 from markdown_to_mrkdwn import SlackMarkdownConverter
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
@@ -30,8 +28,7 @@ load_dotenv(ENV_FILE, override=True)             # local: Slack tokens + agent I
 
 for key in ("SLACK_BOT_TOKEN", "SLACK_APP_TOKEN"):
     if not os.environ.get(key):
-        os.environ[key] = getpass(f"{key}: ")
-        set_key(ENV_FILE, key, os.environ[key])
+        raise RuntimeError(f"{key} not set — add it as an environment variable.")
 
 for key in ("ANALYST_ENV_ID", "ANALYST_AGENT_ID", "ANALYST_AGENT_VERSION"):
     if not os.environ.get(key):
